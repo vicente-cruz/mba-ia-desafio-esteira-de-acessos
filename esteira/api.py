@@ -53,6 +53,9 @@ async def _executar(pedido_id: str, mensagem: types.Content) -> None:
         log.exception("workflow falhou")
         banco.registrar(pedido_id, "erro", {"tipo": type(erro).__name__, "mensagem": str(erro)[:500]})
         banco.atualizar(pedido_id, situacao="falhou", pendencia=None, erro=str(erro)[:500])
+    if banco.obter(pedido_id)["situacao"] == "processando":  # nunca devolve o estado interno
+        banco.registrar(pedido_id, "erro", {"mensagem": "workflow terminou sem concluir nem pausar"})
+        banco.atualizar(pedido_id, situacao="falhou", erro="workflow terminou sem concluir nem pausar")
 
 
 @app.post("/pedidos", status_code=201)
