@@ -21,7 +21,7 @@ BANCO_SESSOES = VAR / "sessoes.db"
 
 SISTEMAS_URL = os.environ.get("NIMBUS_SISTEMAS_URL", "http://localhost:8100")
 DIRETORIO_URL = os.environ.get("NIMBUS_DIRETORIO_URL", "http://localhost:8765/mcp")
-MODELO = os.environ.get("ESTEIRA_MODELO", "gemini-2.5-flash-lite")
+MODELO = os.environ.get("ESTEIRA_MODELO", "gemini-3.5-flash-lite")
 
 APP_NAME = "esteira"
 USER_ID = "rh"

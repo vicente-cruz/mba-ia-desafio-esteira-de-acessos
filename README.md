@@ -60,4 +60,13 @@ uv run nimbus-diretorio  # terminal 2: http://localhost:8765/mcp
 uv run esteira-api       # terminal 3: http://localhost:8000
 ```
 
-Variáveis do `.env`: `GOOGLE_API_KEY`, `ESTEIRA_MODELO` (padrão `gemini-3.5-flash-lite`; validado com `gemini-3.5-flash-lite`), `NIMBUS_SISTEMAS_URL`, `NIMBUS_DIRETORIO_URL`. Dados locais ficam em `var/` (ignorado pelo Git). Para reproduzir o fluxo do avaliador, chame `POST http://localhost:8100/admin/reset` **uma única vez, no início**, e siga os cenários em sequência sem novo reset (os passos dependem do estado anterior, p. ex. o desligamento de Marcos). Verificações: `uv run nimbus-verificar --pessoa carla.mendes@nimbus.dev --time risco --cargo engenheiro-de-software --nivel pleno` (e demais comandos do enunciado). Se houver proxy HTTP no ambiente, rode o verificador sem as variáveis `http_proxy`/`https_proxy`.
+Variáveis do `.env`: `GOOGLE_API_KEY`, `ESTEIRA_MODELO` (padrão e modelo validado: `gemini-3.5-flash-lite`), `NIMBUS_SISTEMAS_URL`, `NIMBUS_DIRETORIO_URL`. Dados locais ficam em `var/` (ignorado pelo Git). Para reproduzir o fluxo do avaliador, chame `POST http://localhost:8100/admin/reset` **uma única vez, no início**, e siga os cenários em sequência sem novo reset (os passos dependem do estado anterior, p. ex. o desligamento de Marcos). Verificações: `uv run nimbus-verificar --pessoa carla.mendes@nimbus.dev --time risco --cargo engenheiro-de-software --nivel pleno` (e demais comandos do enunciado).
+
+### Ambientes com proxy
+
+Sem proxy nas variáveis de ambiente, nada a fazer. Com proxy (testado com `http_proxy`/`https_proxy`), o tráfego para `localhost` precisa ser excluído, mas o acesso externo ao Gemini deve continuar passando pelo proxy:
+
+- **API (`esteira-api`)**: `esteira/config.py` já acrescenta `localhost` e `127.0.0.1` a `NO_PROXY`/`no_proxy`, mantendo os proxies para o Gemini.
+- **Verificador (`nimbus-verificar`) e `curl`**: são processos separados (e `nimbus/` não pode ser alterado), então exporte antes, nas duas grafias: `export NO_PROXY=localhost,127.0.0.1 no_proxy=localhost,127.0.0.1`. Para `curl`, use também `--noproxy '*'`. Com isso o verificador não tenta sair pelo proxy (sem isso, o proxy responde 503 e o verificador sai com código 2).
+- **Proxy SOCKS herdado (`ALL_PROXY`/`all_proxy=socks5://...`)**: o `httpx` exige o pacote `socksio`, que não é dependência do projeto; o verificador e a API falham com `ImportError: Using SOCKS proxy...` mesmo com `NO_PROXY`. Solução: remova só essas variáveis no processo (`env -u ALL_PROXY -u all_proxy uv run nimbus-verificar ...` e o mesmo para `uv run esteira-api`). Se o acesso ao Gemini exigir esse proxy SOCKS, mantenha `HTTPS_PROXY`/`https_proxy` apontando para um proxy HTTP compatível, ou instale `httpx[socks]` por conta própria.
+- `http_proxy`/`HTTP_PROXY` e `https_proxy`/`HTTPS_PROXY` não precisam ser removidos; basta o `NO_PROXY` acima.

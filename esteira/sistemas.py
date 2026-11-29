@@ -199,9 +199,6 @@ class Nimbus:
 
         return await self._revogar(f"chat:{canal}", consulta, remover)
 
-    async def atribuicoes_da_pessoa(self, email: str) -> list[dict] | None:
-        return await self._atribuicoes(email)
-
     async def revogar_atribuicao(self, email: str, atribuicao: dict) -> bool:
         async def consulta():
             atuais = await self._atribuicoes(email)
@@ -211,3 +208,23 @@ class Nimbus:
             await self._req("nuvem", "remover_atribuicao", atribuicao["id"], "DELETE", f"/nuvem/papeis/{atribuicao['id']}", n)
 
         return await self._revogar(f"nuvem:{atribuicao['papel']}", consulta, remover)
+
+    async def revogar_nuvem_da_pessoa(self, email: str) -> list[str]:
+        """Remove todas as atribuições da pessoa. Só termina após uma LEITURA VÁLIDA mostrar lista vazia.
+
+        Leitura malsucedida (None) nunca é tratada como "sem atribuições": repete e, esgotadas
+        as tentativas, levanta ErroDefinitivo, o que faz o pedido terminar como `falhou`.
+        """
+        revogados: list[str] = []
+        for _ in range(TENTATIVAS):
+            atuais = await self._atribuicoes(email)
+            if atuais is None:
+                await asyncio.sleep(ESPERA_S)
+                continue
+            pendentes = [a for a in atuais if a["email"] == email]
+            if not pendentes:
+                return revogados
+            for a in pendentes:
+                if await self.revogar_atribuicao(email, a):
+                    revogados.append(f"{a['papel']} ({a['id']})")
+        raise ErroDefinitivo("nuvem: ausência de atribuições não confirmada")

@@ -131,12 +131,15 @@ async def _validar_campos(dados: dict, extraido: dict) -> dict[str, str]:
         if not dados.get(campo) and extraido.get(campo):
             dados[campo] = extraido[campo].strip()
     if dados.get("tipo") == "desligamento":
+        # No desligamento a pessoa só é "confirmada" (campo email) após o MCP achá-la.
+        # Um nome rejeitado é descartado, para a próxima resposta do RH poder substituí-lo.
         if dados.get("pessoa") and not dados.get("email"):
             achado = await consultar("consultar_colaborador", nome_ou_email=dados["pessoa"])
             if achado["encontrado"]:
                 dados.update(pessoa=achado["nome"], email=achado["email"])
             else:
                 invalidos["pessoa"] = f"Não encontrei '{dados['pessoa']}' no diretório. Qual é o nome completo do colaborador?"
+                del dados["pessoa"]
         return invalidos
     if extraido.get("time") and not dados.get("time"):
         achado = await consultar("consultar_time", nome_ou_id=extraido["time"])
@@ -187,9 +190,9 @@ async def validar(ctx: Context, node_input) -> Event:
     if not dados.get("tipo"):
         pergunta = "O pedido é de admissão ou de desligamento?"
     elif not dados.get("pessoa"):
-        pergunta = "Qual é o nome completo da pessoa?"
+        pergunta = invalidos.get("pessoa") or "Qual é o nome completo da pessoa?"
     elif dados["tipo"] == "desligamento":
-        pergunta = invalidos.get("pessoa")
+        pergunta = None  # pessoa já confirmada no diretório
     else:
         nome = dados["pessoa"]
         for campo, texto in (("time", f"Qual é o time de {nome}?"), ("cargo", f"Qual é o cargo de {nome}?"), ("nivel", f"Qual é o nível de {nome} (junior, pleno ou senior)?")):
@@ -318,14 +321,7 @@ def _revogar(sistema: str):
                     if await nimbus.revogar_chat(canal, email):
                         revogados.append(canal)
             else:
-                for _ in range(3):  # reconsulta até não restar atribuição da pessoa
-                    atuais = await nimbus.atribuicoes_da_pessoa(email)
-                    pendentes = [a for a in (atuais or []) if a["email"] == email]
-                    if not pendentes:
-                        break
-                    for a in pendentes:
-                        await nimbus.revogar_atribuicao(email, a)
-                        revogados.append(f"{a['papel']} ({a['id']})")
+                revogados += await nimbus.revogar_nuvem_da_pessoa(email)
             for recurso in revogados:
                 banco.adicionar_acesso(pid, "revogados", _item(sistema, recurso))
         except ErroDefinitivo as erro:
